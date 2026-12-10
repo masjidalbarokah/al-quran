@@ -1,0 +1,6 @@
+{
+  "name": "Mushaf Bahriyah & Waktu Sholat",
+  "description": "Aplikasi Mushaf Al-Qur'an Standar Bahriyah 15 baris ayat pojok dengan dashboard waktu sholat dinamis mengikuti suasana waktu dan cuaca, tuntunan sholat, arah kiblat, dan infaq.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
