@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Loader2, Pause, Play, Square, Volume2 } from 'lucide-react';
+import { isBackendAvailable, markBackendUnavailable } from '../utils/apiClient';
 
 interface TafsirAudioControlProps {
   source: string;
@@ -17,6 +18,16 @@ function formatAudioTime(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function pickIndonesianVoice(): SpeechSynthesisVoice | null {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices();
+  return (
+    voices.find((v) => v.lang.toLowerCase().startsWith('id')) ||
+    voices.find((v) => v.lang.toLowerCase().includes('id')) ||
+    null
+  );
+}
+
 export const TafsirAudioControl: React.FC<TafsirAudioControlProps> = ({
   source,
   translation,
@@ -29,6 +40,8 @@ export const TafsirAudioControl: React.FC<TafsirAudioControlProps> = ({
   const [loading, setLoading] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [isSpeechFallback, setIsSpeechFallback] = useState(false);
+  const [speechPaused, setSpeechPaused] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState('');
@@ -37,10 +50,25 @@ export const TafsirAudioControl: React.FC<TafsirAudioControlProps> = ({
   const blobUrlRef = useRef<string | null>(null);
   const loadedKeyRef = useRef<string>('');
   const abortRef = useRef<AbortController | null>(null);
+  const speechActiveRef = useRef<boolean>(false);
+
+  const stopSpeechFallback = useCallback(() => {
+    speechActiveRef.current = false;
+    setSpeechPaused(false);
+    setIsSpeechFallback(false);
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
 
   const cleanupAudio = useCallback(() => {
     abortRef.current?.abort();
     abortRef.current = null;
+    stopSpeechFallback();
 
     if (audioRef.current) {
       audioRef.current.pause();
@@ -59,11 +87,13 @@ export const TafsirAudioControl: React.FC<TafsirAudioControlProps> = ({
     setCurrentTime(0);
     setDuration(0);
     setError('');
-  }, []);
+  }, [stopSpeechFallback]);
 
   // Reset audio state whenever the 30-minute rotating verse changes
   useEffect(() => {
     if (loadedKeyRef.current && loadedKeyRef.current !== quoteKey) {
+      cleanupAudio();
+    } else if (speechActiveRef.current) {
       cleanupAudio();
     } else if (!loadedKeyRef.current) {
       setError('');
@@ -80,9 +110,20 @@ export const TafsirAudioControl: React.FC<TafsirAudioControlProps> = ({
 
   // Pause automatically if Adzan audio starts playing
   useEffect(() => {
-    if (externalPauseSignal && audioRef.current && !audioRef.current.paused) {
-      audioRef.current.pause();
-      setIsPlaying(false);
+    if (externalPauseSignal) {
+      if (audioRef.current && !audioRef.current.paused) {
+        audioRef.current.pause();
+        setIsPlaying(false);
+      }
+      if (speechActiveRef.current && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.pause();
+          setSpeechPaused(true);
+          setIsPlaying(false);
+        } catch {
+          // ignore
+        }
+      }
     }
   }, [externalPauseSignal]);
 
@@ -118,9 +159,80 @@ export const TafsirAudioControl: React.FC<TafsirAudioControlProps> = ({
     return audioRef.current;
   }, []);
 
+  const startSpeechFallback = useCallback(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      setError('Pemutaran suara tafsir tidak didukung oleh browser ini.');
+      return false;
+    }
+
+    const cleanTranslation = translation.replace(/[“”"]/g, '').trim();
+    const scriptParts = [
+      source ? `Tafsir ${source}.` : 'Tafsir ayat Al-Qur’an.',
+      cleanTranslation ? `Artinya: ${cleanTranslation}.` : '',
+      tafsir.trim(),
+      tadabbur?.trim() ? `Tadabbur dan refleksi diri. ${tadabbur.trim()}` : '',
+    ].filter(Boolean);
+
+    const fullText = scriptParts.join(' ');
+    if (!fullText) return false;
+
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(fullText);
+      utterance.lang = 'id-ID';
+      utterance.rate = 0.96;
+      const idVoice = pickIndonesianVoice();
+      if (idVoice) utterance.voice = idVoice;
+
+      utterance.onstart = () => {
+        speechActiveRef.current = true;
+        setIsSpeechFallback(true);
+        setSpeechPaused(false);
+        setIsPlaying(true);
+      };
+      utterance.onend = () => {
+        speechActiveRef.current = false;
+        setIsSpeechFallback(false);
+        setSpeechPaused(false);
+        setIsPlaying(false);
+      };
+      utterance.onerror = () => {
+        speechActiveRef.current = false;
+        setIsSpeechFallback(false);
+        setSpeechPaused(false);
+        setIsPlaying(false);
+      };
+
+      speechActiveRef.current = true;
+      setIsSpeechFallback(true);
+      setSpeechPaused(false);
+      setIsPlaying(true);
+      window.speechSynthesis.speak(utterance);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [source, tafsir, tadabbur, translation]);
+
   const handleTogglePlay = async () => {
     if (loading) return;
     setError('');
+
+    // Handle active Web Speech fallback play/pause/resume
+    if (isSpeechFallback && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      if (isPlaying) {
+        window.speechSynthesis.pause();
+        setSpeechPaused(true);
+        setIsPlaying(false);
+      } else if (speechPaused) {
+        window.speechSynthesis.resume();
+        setSpeechPaused(false);
+        setIsPlaying(true);
+      } else {
+        startSpeechFallback();
+      }
+      return;
+    }
 
     const audio = getOrCreateAudio();
 
@@ -136,6 +248,12 @@ export const TafsirAudioControl: React.FC<TafsirAudioControlProps> = ({
           setError('Tidak dapat memulai pemutaran audio.');
         }
       }
+      return;
+    }
+
+    // If running statically (e.g., GitHub Pages), use browser SpeechSynthesis directly
+    if (!isBackendAvailable()) {
+      startSpeechFallback();
       return;
     }
 
@@ -156,6 +274,16 @@ export const TafsirAudioControl: React.FC<TafsirAudioControlProps> = ({
           tadabbur,
         }),
       });
+
+      const contentType = response.headers.get('content-type') || '';
+      if (response.status === 404 || response.status === 503 || (!response.ok && !contentType.includes('application/json'))) {
+        if (response.status === 404) {
+          markBackendUnavailable();
+        }
+        setLoading(false);
+        startSpeechFallback();
+        return;
+      }
 
       if (!response.ok) {
         let errMessage = 'Gagal memuat audio tafsir.';
@@ -186,7 +314,9 @@ export const TafsirAudioControl: React.FC<TafsirAudioControlProps> = ({
       setIsPlaying(true);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
-      setError(err instanceof Error ? err.message : 'Gagal memuat audio tafsir.');
+      if (!startSpeechFallback()) {
+        setError(err instanceof Error ? err.message : 'Gagal memuat audio tafsir.');
+      }
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null;
@@ -196,6 +326,11 @@ export const TafsirAudioControl: React.FC<TafsirAudioControlProps> = ({
   };
 
   const handleStop = () => {
+    if (isSpeechFallback) {
+      stopSpeechFallback();
+      setIsPlaying(false);
+      return;
+    }
     if (!audioRef.current) return;
     audioRef.current.pause();
     audioRef.current.currentTime = 0;
@@ -214,7 +349,7 @@ export const TafsirAudioControl: React.FC<TafsirAudioControlProps> = ({
     ? 'Menyiapkan audio...'
     : isPlaying
       ? 'Jeda Audio'
-      : hasLoaded
+      : hasLoaded || speechPaused
         ? 'Lanjutkan'
         : 'Dengarkan Tafsir';
 
@@ -227,28 +362,41 @@ export const TafsirAudioControl: React.FC<TafsirAudioControlProps> = ({
           <span>{source}</span>
         </div>
 
-        <button
-          type="button"
-          onClick={handleTogglePlay}
-          disabled={loading}
-          aria-label={buttonLabel}
-          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-70 ${
-            isPlaying
-              ? 'bg-amber-400 border-amber-300 text-slate-950'
-              : 'bg-white/10 hover:bg-white/15 border-amber-200/30 text-amber-100'
-          }`}
-        >
-          {loading ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-          ) : isPlaying ? (
-            <Pause className="w-3.5 h-3.5 shrink-0" />
-          ) : hasLoaded ? (
-            <Play className="w-3.5 h-3.5 shrink-0" />
-          ) : (
-            <Volume2 className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleTogglePlay}
+            disabled={loading}
+            aria-label={buttonLabel}
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-70 ${
+              isPlaying
+                ? 'bg-amber-400 border-amber-300 text-slate-950'
+                : 'bg-white/10 hover:bg-white/15 border-amber-200/30 text-amber-100'
+            }`}
+          >
+            {loading ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            ) : isPlaying ? (
+              <Pause className="w-3.5 h-3.5 shrink-0" />
+            ) : hasLoaded || speechPaused ? (
+              <Play className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <Volume2 className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            )}
+            <span>{buttonLabel}</span>
+          </button>
+
+          {isSpeechFallback && (
+            <button
+              type="button"
+              onClick={handleStop}
+              aria-label="Hentikan suara tafsir"
+              className="min-h-[38px] min-w-[38px] rounded-xl bg-white/10 hover:bg-white/15 border border-amber-200/30 text-slate-200 hover:text-white inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+            >
+              <Square className="w-3.5 h-3.5" />
+            </button>
           )}
-          <span>{buttonLabel}</span>
-        </button>
+        </div>
       </div>
 
       {hasLoaded && (

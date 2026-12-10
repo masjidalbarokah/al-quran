@@ -17,13 +17,19 @@ import {
   type AyahQuote,
 } from '../utils/prayerUtils';
 import { PWAInstallButton } from './PWAInstallButton';
+import { fetchRotatingQuote } from '../utils/apiClient';
+import mosqueSubuhImg from '../assets/images/mosque_subuh_1796366110336.jpg';
+import mosqueDzuhurImg from '../assets/images/mosque_dzuhur_1796366110638.jpg';
+import mosqueAsharImg from '../assets/images/mosque_ashar_1796366110660.jpg';
+import mosqueMaghribImg from '../assets/images/mosque_maghrib_1796366112780.jpg';
+import mosqueIsyaImg from '../assets/images/mosque_isya_1796366112620.jpg';
 
 const MOSQUE_BACKDROPS: Record<PrayerPeriod, string> = {
-  subuh: '/src/assets/images/mosque_subuh_1796366110336.jpg',
-  dzuhur: '/src/assets/images/mosque_dzuhur_1796366110638.jpg',
-  ashar: '/src/assets/images/mosque_ashar_1796366110660.jpg',
-  maghrib: '/src/assets/images/mosque_maghrib_1796366112780.jpg',
-  isya: '/src/assets/images/mosque_isya_1796366112620.jpg',
+  subuh: mosqueSubuhImg,
+  dzuhur: mosqueDzuhurImg,
+  ashar: mosqueAsharImg,
+  maghrib: mosqueMaghribImg,
+  isya: mosqueIsyaImg,
 };
 
 interface AtmosphericDashboardProps {
@@ -116,33 +122,21 @@ export const AtmosphericDashboard: React.FC<AtmosphericDashboardProps> = ({
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`/api/quran/rotating-quote?slot=${quoteSlot}`, { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .then(
-        (
-          data: {
-            slot?: number;
-            arabic?: string;
-            translation?: string;
-            source?: string;
-            tafsir?: string;
-            tadabbur?: string;
-          } | null
-        ) => {
-          if (data?.arabic && data?.translation && data?.source && data?.tafsir) {
-            setLiveQuoteState({
-              slot: quoteSlot,
-              quote: {
-                arabic: data.arabic,
-                translation: data.translation,
-                source: data.source,
-                tafsir: data.tafsir,
-                tadabbur: data.tadabbur || localQuote.tadabbur,
-              },
-            });
-          }
+    fetchRotatingQuote(quoteSlot, controller.signal)
+      .then((data) => {
+        if (data?.arabic && data?.translation && data?.source && data?.tafsir) {
+          setLiveQuoteState({
+            slot: quoteSlot,
+            quote: {
+              arabic: data.arabic,
+              translation: data.translation,
+              source: data.source,
+              tafsir: data.tafsir,
+              tadabbur: data.tadabbur || localQuote.tadabbur,
+            },
+          });
         }
-      )
+      })
       .catch(() => {
         // Keep local fallback quote silently if offline or aborted
       });

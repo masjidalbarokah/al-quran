@@ -1,4 +1,5 @@
 import type { PrayerPeriod, PrayerSchedule } from '../types';
+import { assetUrl } from './assetUrl';
 
 export type AdzanVoice = 'makkah' | 'alafasy';
 
@@ -34,9 +35,9 @@ export const PRAYER_LABELS: Record<PrayerPeriod, string> = {
 };
 
 export const ADZAN_AUDIO_SOURCES = {
-  makkah: '/audio/adzan-makkah.mp3',
-  alafasy: '/audio/adzan-alafasy.mp3',
-  subuh: '/audio/adzan-subuh.mp3',
+  makkah: assetUrl('/audio/adzan-makkah.mp3'),
+  alafasy: assetUrl('/audio/adzan-alafasy.mp3'),
+  subuh: assetUrl('/audio/adzan-subuh.mp3'),
 } as const;
 
 export function loadAdzanSettings(): AdzanSettings {
@@ -299,7 +300,7 @@ export async function showPrayerNotification(
   try {
     new Notification(`Waktu Sholat ${prayerLabel} (${prayerTime})`, {
       body: `Hayya 'alash-shalah · Telah masuk waktu ${prayerLabel} untuk ${cityName}.`,
-      icon: '/assets/aistudio/image_11bd4869.png',
+      icon: assetUrl('/assets/aistudio/image_11bd4869.png'),
       tag: `adzan_${prayerLabel}`,
     });
   } catch {

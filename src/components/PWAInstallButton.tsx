@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Download, Share, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { assetUrl } from '../utils/assetUrl';
 
 export const PWAInstallButton: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -50,7 +51,7 @@ export const PWAInstallButton: React.FC = () => {
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <img
-                    src="/pwa-192x192.png"
+                    src={assetUrl('/pwa-192x192.png')}
                     alt="Logo Al-Quran"
                     className="w-9 h-9 rounded-lg object-contain"
                   />

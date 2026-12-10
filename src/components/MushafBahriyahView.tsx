@@ -20,6 +20,12 @@ import {
 import type { BookmarkItem, QuranChapter, QuranPageData, QuranVerse, QuranWord } from '../types';
 import { JUZ_LIST } from '../data/juzData';
 import { toArabicDigits } from '../utils/prayerUtils';
+import {
+  fetchQuranChapters,
+  fetchQuranPage,
+  fetchQuranTafsir,
+  fetchVersePage,
+} from '../utils/apiClient';
 
 interface MushafBahriyahViewProps {
   onBack: () => void;
@@ -1560,11 +1566,10 @@ export const MushafBahriyahView: React.FC<MushafBahriyahViewProps> = ({
   }, []);
 
   useEffect(() => {
-    fetch('/api/quran/chapters')
-      .then((res) => res.json())
-      .then((data) => {
-        if (Array.isArray(data?.chapters)) {
-          setChapters(data.chapters);
+    fetchQuranChapters()
+      .then((list) => {
+        if (Array.isArray(list)) {
+          setChapters(list);
         }
       })
       .catch(() => {});
@@ -1572,11 +1577,10 @@ export const MushafBahriyahView: React.FC<MushafBahriyahViewProps> = ({
 
   const prefetchPage = useCallback((p: number) => {
     if (p < 1 || p > 604 || pageMemoryCache.has(p)) return;
-    fetch(`/api/quran/page/${p}`)
-      .then((res) => (res.ok ? res.json() : null))
+    fetchQuranPage(p)
       .then((data) => {
         if (data?.verses) {
-          pageMemoryCache.set(p, data as QuranPageData);
+          pageMemoryCache.set(p, data);
           setCacheTick((t) => t + 1);
         }
       })
@@ -1612,9 +1616,7 @@ export const MushafBahriyahView: React.FC<MushafBahriyahViewProps> = ({
 
       setLoading(true);
       try {
-        const res = await fetch(`/api/quran/page/${targetPage}`);
-        if (!res.ok) throw new Error(`Gagal memuat halaman ${targetPage}`);
-        const data = (await res.json()) as QuranPageData;
+        const data = await fetchQuranPage(targetPage);
         pageMemoryCache.set(targetPage, data);
         setCacheTick((t) => t + 1);
         setPageData(data);
@@ -2139,16 +2141,7 @@ export const MushafBahriyahView: React.FC<MushafBahriyahViewProps> = ({
 
     setTafsirState({ loading: true, teks: null, meta: null, error: null });
     try {
-      const res = await fetch(`/api/quran/tafsir/${surahId}?ayah=${verseNumber}`);
-      const data = (await res.json()) as {
-        teks?: string;
-        tempatTurun?: string;
-        arti?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.teks) {
-        throw new Error(data.error || 'Gagal memuat tafsir ayat tersebut.');
-      }
+      const data = await fetchQuranTafsir(surahId, verseNumber);
       const metaParts = [data.tempatTurun, data.arti ? `Arti: ${data.arti}` : ''].filter(Boolean);
       const meta = metaParts.join(' · ');
       tafsirCacheRef.current.set(key, { teks: data.teks, meta });
@@ -2690,9 +2683,8 @@ export const MushafBahriyahView: React.FC<MushafBahriyahViewProps> = ({
       if (currentCached?.verses.some((v) => v.verseKey === verseKey)) {
         return;
       }
-      fetch(`/api/quran/verse-page?surah=${surahId}&ayah=${verseNumber}`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data: { pageNumber?: number } | null) => {
+      fetchVersePage(surahId, verseNumber)
+        .then((data) => {
           if (data?.pageNumber && data.pageNumber !== currentPageRef.current) {
             goToPage(data.pageNumber);
           }
@@ -2841,11 +2833,7 @@ export const MushafBahriyahView: React.FC<MushafBahriyahViewProps> = ({
 
     setJumpingVerse(true);
     try {
-      const res = await fetch(`/api/quran/verse-page?surah=${surahId}&ayah=${clampedAyat}`);
-      const data = (await res.json()) as { pageNumber?: number; verseKey?: string; error?: string };
-      if (!res.ok || !data.pageNumber) {
-        throw new Error(data.error || 'Ayat tidak ditemukan.');
-      }
+      const data = await fetchVersePage(surahId, clampedAyat);
       goToPage(data.pageNumber);
       setSelectedVerseKey(data.verseKey || `${surahId}:${clampedAyat}`);
       setGoSurah('');

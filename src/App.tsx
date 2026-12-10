@@ -2,6 +2,8 @@ import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 
 import { BookOpen, ChevronRight } from 'lucide-react';
 import type { ActiveView, CityItem, PrayerPeriod, PrayerSchedule, WeatherData } from './types';
 import { CITY_COORDINATES } from './utils/prayerUtils';
+import { assetUrl } from './utils/assetUrl';
+import { fetchCities, fetchPrayerTimes, fetchWeather } from './utils/apiClient';
 import { AtmosphericDashboard } from './components/AtmosphericDashboard';
 import { MushafBahriyahView } from './components/MushafBahriyahView';
 import { PrayerScheduleView } from './components/PrayerScheduleView';
@@ -282,11 +284,10 @@ export default function App() {
 
   // Fetch city list once
   useEffect(() => {
-    fetch('/api/cities')
-      .then((res) => res.json())
-      .then((data) => {
-        if (Array.isArray(data?.cities)) {
-          setCities(data.cities);
+    fetchCities()
+      .then((list) => {
+        if (Array.isArray(list)) {
+          setCities(list);
         }
       })
       .catch(() => {});
@@ -294,11 +295,10 @@ export default function App() {
 
   // Fetch prayer times whenever cityId changes
   useEffect(() => {
-    fetch(`/api/prayer-times?cityId=${encodeURIComponent(cityId)}`)
-      .then((res) => (res.ok ? res.json() : null))
+    fetchPrayerTimes(cityId)
       .then((data) => {
         if (data?.jadwal) {
-          setSchedule(data as PrayerSchedule);
+          setSchedule(data);
         }
       })
       .catch(() => {});
@@ -306,11 +306,10 @@ export default function App() {
 
   // Fetch weather whenever coordinates change
   useEffect(() => {
-    fetch(`/api/weather?lat=${coords.lat}&lon=${coords.lon}`)
-      .then((res) => (res.ok ? res.json() : null))
+    fetchWeather(coords.lat, coords.lon)
       .then((data) => {
         if (data && typeof data.temperature === 'number') {
-          setWeather(data as WeatherData);
+          setWeather(data);
         }
       })
       .catch(() => {});
@@ -383,7 +382,7 @@ export default function App() {
       icon: (
         <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white shadow-sm ring-1.5 ring-amber-400/80 p-0.5 overflow-hidden flex items-center justify-center shrink-0">
           <img
-            src="/assets/aistudio/image_e1126909.png"
+            src={assetUrl('/assets/aistudio/image_e1126909.png')}
             alt="Ikon Al-Qur’an"
             referrerPolicy="no-referrer"
             className="w-full h-full object-contain scale-[1.03]"
@@ -398,7 +397,7 @@ export default function App() {
       icon: (
         <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white shadow-sm ring-1.5 ring-amber-400/80 overflow-hidden flex items-center justify-center shrink-0">
           <img
-            src="/assets/aistudio/image_11bd4869.png"
+            src={assetUrl('/assets/aistudio/image_11bd4869.png')}
             alt="Ikon Waktu Sholat"
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover scale-[1.06]"

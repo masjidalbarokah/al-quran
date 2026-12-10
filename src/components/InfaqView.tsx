@@ -23,6 +23,7 @@ import {
   type ParsedSpreadsheetData,
   type SheetNeedOption,
 } from '../utils/spreadsheetSync';
+import { assetUrl } from '../utils/assetUrl';
 import imgSemen from '../assets/images/infaq_semen_1796477955506.jpg';
 import imgPasir from '../assets/images/infaq_pasir_1796477955179.jpg';
 import imgBatuSplit from '../assets/images/infaq_batu_split_1796477955366.jpg';
@@ -78,8 +79,8 @@ const OFFICIAL_BANK = {
   role: 'Bendahara Pembangunan Masjid Al-Barokah',
 };
 
-const QRIS_IMAGE_PATH = '/assets/aistudio/qris-al-barokah_43ff7142.jpg';
-const MOSQUE_LOGO_PATH = '/assets/aistudio/logo_masjid_al-barokah_83054184.PNG';
+const QRIS_IMAGE_PATH = assetUrl('/assets/aistudio/qris-al-barokah_43ff7142.jpg');
+const MOSQUE_LOGO_PATH = assetUrl('/assets/aistudio/logo_masjid_al-barokah_83054184.PNG');
 
 const EWALLETS = [
   { id: 'gopay', label: 'GoPay' },

@@ -15,6 +15,7 @@ import type { MonthlyPrayerDay, PrayerPeriod, PrayerSchedule } from '../types';
 import { getPrayerStatus } from '../utils/prayerUtils';
 import type { AdzanPlaybackState, AdzanSettings, AdzanVoice } from '../utils/adzanScheduler';
 import { isCapacitorNativeAndroid } from '../utils/adzanScheduler';
+import { fetchPrayerMonth } from '../utils/apiClient';
 
 interface PrayerScheduleViewProps {
   schedule: PrayerSchedule | null;
@@ -65,12 +66,11 @@ export const PrayerScheduleView: React.FC<PrayerScheduleViewProps> = ({
     setLoadingMonth(true);
     const year = now.getFullYear();
     const month = String(now.getMonth() + 1).padStart(2, '0');
-    fetch(`/api/prayer-month?cityId=${encodeURIComponent(cityId)}&year=${year}&month=${month}`)
-      .then((res) => res.json())
-      .then((data) => {
+    fetchPrayerMonth(cityId, year, month)
+      .then((days) => {
         if (!active) return;
-        if (Array.isArray(data?.jadwal)) {
-          setMonthlyDays(data.jadwal);
+        if (Array.isArray(days)) {
+          setMonthlyDays(days);
         }
       })
       .catch(() => {})
