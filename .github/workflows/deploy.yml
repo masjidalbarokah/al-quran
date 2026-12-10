@@ -31,9 +31,9 @@ jobs:
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then
-            npm ci
+            npm ci --legacy-peer-deps
           else
-            npm install --include=dev
+            npm install --include=dev --legacy-peer-deps
           fi
 
       - name: Build static site for GitHub Pages
